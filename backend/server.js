@@ -2,21 +2,44 @@ require("dotenv").config();
 
 const express = require("express");
 const cors = require("cors");
-const mongoose = require("mongoose");
+const connectDB = require("./config/db"); 
+const authRoutes = require("./routes/authRoutes"); 
+const taskRoutes = require("./routes/taskRoutes"); 
+const errorHandler = require("./middleware/errorMiddleware");
 
 const app = express();
+
+
+const bcrypt = require("bcryptjs");
+const jwt = require("jsonwebtoken");
+
+const User = require("./models/User");
 
 // Middleware
 app.use(cors());
 app.use(express.json());
+app.use(authRoutes);
+app.use(taskRoutes);
+
+//404 handler
+app.use((req, res) => {
+    res.status(404).json({
+        success: false,
+        message: "Route not found"
+    });
+});
+
+//Global error handler
+app.use(errorHandler);
+const authMiddleware = require(
+    "./middleware/authMiddleware"
+);
 
 // Debug (optional - you can remove later)
 console.log("MONGO_URI:", process.env.MONGO_URI);
 
 // Connect to MongoDB
-mongoose.connect(process.env.MONGO_URI)
-.then(() => console.log("MongoDB connected successfully"))
-.catch(err => console.log("MongoDB error:", err));
+connectDB();
 
 // Import Task model
 const Task = require("./models/tasks");
@@ -26,52 +49,86 @@ app.get("/", (req, res) => {
     res.send("Home is working ");
 });
 
-//  GET all tasks
-app.get("/tasks", async (req, res) => {
+// Dashboard statistics
+app.get("/stats", authMiddleware, async (req, res) => {
     try {
-        const tasks = await Task.find();
-        res.json(tasks);
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
-});
 
-//  CREATE task
-app.post("/tasks", async (req, res) => {
-    try {
-        const newTask = new Task({
-            title: req.body.title
+        const totalTasks = await Task.countDocuments();
+
+        const completedTasks = await Task.countDocuments({
+            completed: true,
         });
 
-        const savedTask = await newTask.save();
-        res.status(201).json(savedTask);
+        const pendingTasks = await Task.countDocuments({
+            completed: false,
+        });
+
+        const recentTasks = await Task.find()
+            .sort({ createdAt: -1 })
+            .limit(5);
+
+        res.json({
+            totalTasks,
+            completedTasks,
+            pendingTasks,
+            recentTasks,
+        });
+
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        res.status(500).json({
+            message: err.message,
+        });
     }
 });
 
-//  UPDATE task
-app.put("/tasks/:id", async (req, res) => {
+// Analytics route
+app.get("/analytics", authMiddleware, async (req, res) => {
     try {
-        const updatedTask = await Task.findByIdAndUpdate(
-            req.params.id,
-            req.body,
-            { new: true }
-        );
 
-        res.json(updatedTask);
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
-});
+        const tasks = await Task.find();
 
-//  DELETE task
-app.delete("/tasks/:id", async (req, res) => {
-    try {
-        await Task.findByIdAndDelete(req.params.id);
-        res.json({ message: "Task deleted" });
+        // Completed vs Pending
+        const completed = tasks.filter(
+            task => task.completed
+        ).length;
+
+        const pending = tasks.filter(
+            task => !task.completed
+        ).length;
+
+        // Productivity by day
+        const productivityMap = {};
+
+        tasks.forEach(task => {
+
+            const date = new Date(task.createdAt)
+                .toLocaleDateString("en-US", {
+                    weekday: "short",
+                });
+
+            productivityMap[date] =
+                (productivityMap[date] || 0) + 1;
+        });
+
+        const productivityData = Object.keys(
+            productivityMap
+        ).map(day => ({
+            day,
+            tasks: productivityMap[day],
+        }));
+
+        res.json({
+            completed,
+            pending,
+            productivityData,
+        });
+
     } catch (err) {
-        res.status(500).json({ error: err.message });
+
+        res.status(500).json({
+            message: err.message,
+        });
+
     }
 });
 
