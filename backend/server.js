@@ -5,6 +5,7 @@ const cors = require("cors");
 const connectDB = require("./config/db"); 
 const authRoutes = require("./routes/authRoutes"); 
 const taskRoutes = require("./routes/taskRoutes"); 
+const projectRoutes = require("./routes/projectRoutes");
 const errorHandler = require("./middleware/errorMiddleware");
 
 const app = express();
@@ -20,6 +21,7 @@ app.use(cors());
 app.use(express.json());
 app.use(authRoutes);
 app.use(taskRoutes);
+app.use(projectRoutes);
 
 //404 handler
 app.use((req, res) => {

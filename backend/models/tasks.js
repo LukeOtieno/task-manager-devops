@@ -33,6 +33,12 @@ const taskSchema = new mongoose.Schema(
         default: "General"
     },
 
+    project: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "Project",
+    default: null
+},
+
     user: {
         type: mongoose.Schema.Types.ObjectId,
         ref: "User",
